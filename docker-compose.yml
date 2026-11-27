@@ -23,6 +23,9 @@ services:
       - chassette-live:/srv/chassette
       # Station timelines survive restarts/redeploys so live listeners stay in sync.
       - chassette-data:/srv/data
+networks:
+  tunnel_net:
+    external: true
 
 volumes:
   chassette-live:
