@@ -13,7 +13,7 @@ used. Article text is never stored or shown. Audio streams straight from the pub
 
 - Vanilla JS, zero npm dependencies (Node ≥ 20)
 - Installable PWA, keeps playing in the background, lock-screen controls
-- Docker deployable, auto-updates itself on every new git commit
+- Docker deployable (built locally, no host ports; served on the `tunnel_net` network)
 
 ## Live, like radio
 
@@ -33,7 +33,7 @@ position; there is no seeking, skipping or rewinding.
   breaking news arrives; the newest story the station hasn't aired yet always goes next.
 - Between stories (or if a stream fails) a quiet tape hiss plays until the next slot. That keeps everyone aligned
   and keeps background playback alive on mobile.
-- Station timelines are saved under `DATA_DIR` (the `chassette-data` volume), so restarts and redeploys don't
+- Station timelines are saved under `DATA_DIR` (the `chassette-data` volume), so restarts don't
   jump listeners.
 
 ## Language
@@ -66,25 +66,25 @@ Express or The Straits Times.
 ## Run
 
 ```sh
-docker compose up -d --build        # http://localhost:8080
+docker network create tunnel_net    # once; shared with the tunnel/reverse proxy
+docker compose up -d --build
 ```
 
-Without Docker: `npm start` (or `npm run dev` to run only the web server).
+The image is built locally from this repo (`pull_policy: build`), so Compose never tries to pull a
+`chassette` image from a registry. The app listens on port **80** inside the container and **no host port is
+published**. It joins the external `tunnel_net` Docker network, where other containers (e.g. a Cloudflare
+Tunnel or reverse proxy) reach it at `http://chassette:80`. Attach them the same way:
 
-## Auto-update on new commit
+```yaml
+networks:
+  tunnel_net:
+    external: true
+```
 
-Set `GIT_REPO` (see [.env.example](.env.example)) and the container will:
+Without Docker: `npm start` (listens on port 80; use `PORT=8080 npm start` to run as a non-root user).
 
-1. clone the repo into the `chassette-live` volume,
-2. poll `GIT_BRANCH` every `GIT_POLL_SECONDS` (default 60s),
-3. on a new commit: pull, restart the server, and **roll back** automatically if the new commit fails to boot.
-
-Open players pick up the new version between stories while visible, or right away when stopped.
-
-For instant deploys add a webhook pointing at `POST https://<host>/api/hook` with `WEBHOOK_SECRET`
-(GitHub: content type `application/json`, secret = `WEBHOOK_SECRET`; GitLab: secret token).
-
-> Changes to the `Dockerfile` itself (e.g. Node version) still need `docker compose up -d --build`.
+To deploy a new version: `git pull && docker compose up -d --build`. Open players pick up the new version
+between stories while visible, or right away when stopped.
 
 ## Sources
 
@@ -124,15 +124,11 @@ Durations come from the feed or player API. If those don't give one, they're mea
 
 | env                 | default | |
 | ------------------- | ------- | --- |
-| `PORT`              | 8080    | host port (compose) |
+| `PORT`              | 80      | port the server listens on (inside the container) |
 | `REFRESH_MINUTES`   | 10      | feed refresh interval |
 | `ITEMS_PER_SOURCE`  | 2       | default per-source limit |
 | `MAX_AGE_HOURS`     | 72      | default freshness window |
 | `DATA_DIR`          | `./data` (`/srv/data` in Docker) | station timelines |
-| `GIT_REPO`          | –       | repo URL to follow (enables auto-update) |
-| `GIT_BRANCH`        | main    | branch to follow |
-| `GIT_POLL_SECONDS`  | 60      | poll interval (min 15) |
-| `WEBHOOK_SECRET`    | –       | enables `POST /api/hook` |
 
 ## Test
 

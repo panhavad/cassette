@@ -10,7 +10,7 @@ const { countryCodes } = require('./lib/mentions');
 const { Broadcaster, stationKey } = require('./lib/station');
 const { Presence } = require('./lib/presence');
 
-const PORT = Number(process.env.PORT) || 8080;
+const PORT = Number(process.env.PORT) || 80;
 const VERSION = (process.env.GIT_SHA || 'dev').slice(0, 12);
 const APP_VERSION = (() => {
   try {
@@ -23,8 +23,6 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const SOURCES_FILE = process.env.SOURCES_FILE || path.join(__dirname, 'sources.json');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const REFRESH_MS = Math.max(1, Number(process.env.REFRESH_MINUTES) || 10) * 60e3;
-const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
-const MAX_HOOK_BODY = 5 * 1024 * 1024;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -91,22 +89,6 @@ function loadStatic(pathname) {
   };
   staticCache.set(file, entry);
   return entry;
-}
-
-function safeEqual(a, b) {
-  const A = Buffer.from(String(a));
-  const B = Buffer.from(String(b));
-  return A.length === B.length && crypto.timingSafeEqual(A, B);
-}
-
-function verifyHook(req, body) {
-  if (!WEBHOOK_SECRET) return false;
-  const sig = req.headers['x-hub-signature-256'];
-  if (sig) {
-    return safeEqual(sig, 'sha256=' + crypto.createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex'));
-  }
-  const token = req.headers['x-gitlab-token'] || req.headers['x-chassette-token'];
-  return typeof token === 'string' && safeEqual(token, WEBHOOK_SECRET);
 }
 
 function readBody(req, limit) {
@@ -188,20 +170,6 @@ async function handle(req, res) {
 
   if (pathname === '/api/version') return sendJson(res, 200, { version: VERSION, release: APP_VERSION });
 
-  if (pathname === '/api/hook') {
-    if (req.method !== 'POST') return send(res, 405, 'Method not allowed', { allow: 'POST' });
-    let body;
-    try {
-      body = await readBody(req, MAX_HOOK_BODY);
-    } catch {
-      return send(res, 413, 'Payload too large', { connection: 'close' });
-    }
-    if (!verifyHook(req, body)) return send(res, 401, 'Unauthorized');
-    const queued = typeof process.send === 'function';
-    if (queued) process.send({ type: 'check-update' });
-    return sendJson(res, 202, { queued });
-  }
-
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', { allow: 'GET, HEAD' });
 
   const file = loadStatic(pathname);
@@ -247,4 +215,3 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-process.on('disconnect', shutdown);

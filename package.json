@@ -1,7 +1,7 @@
 {
   "name": "chassette",
   "version": "1.2.0",
-  "description": "Non-stop audio news from trusted sources, played like a cassette radio. PWA, Docker, git auto-update.",
+  "description": "Non-stop audio news from trusted sources, played like a cassette radio. PWA, Docker.",
   "private": true,
   "license": "MIT",
   "main": "server.js",
@@ -9,7 +9,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "start": "node updater.js",
+    "start": "node server.js",
     "dev": "node server.js",
     "test": "node --test"
   }

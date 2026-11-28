@@ -1,32 +1,33 @@
 services:
   chassette:
+    # Built locally from this repo; never pulled from a registry.
     build:
       context: .
       args:
         GIT_SHA: ${GIT_SHA:-dev}
-    image: chassette:latest
+    image: chassette:local
+    pull_policy: build
     container_name: chassette
     restart: unless-stopped
-    ports:
-      - "${PORT:-8080}:8080"
+    # No host ports: reachable only on tunnel_net at http://chassette:80
+    expose:
+      - "80"
     environment:
-      # Git auto-update: the container clones this repo and redeploys on every new commit.
-      GIT_REPO: ${GIT_REPO:-}
-      GIT_BRANCH: ${GIT_BRANCH:-main}
-      GIT_POLL_SECONDS: ${GIT_POLL_SECONDS:-60}
-      # Optional: instant redeploy via POST /api/hook (GitHub/GitLab webhook secret).
-      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      PORT: 80
       REFRESH_MINUTES: ${REFRESH_MINUTES:-10}
       ITEMS_PER_SOURCE: ${ITEMS_PER_SOURCE:-2}
       MAX_AGE_HOURS: ${MAX_AGE_HOURS:-72}
     volumes:
-      - chassette-live:/srv/chassette
-      # Station timelines survive restarts/redeploys so live listeners stay in sync.
+      # Station timelines survive restarts so live listeners stay in sync.
       - chassette-data:/srv/data
+    networks:
+      - tunnel_net
+
 networks:
+  # Shared with the tunnel/proxy stack; create once with: docker network create tunnel_net
   tunnel_net:
+    name: tunnel_net
     external: true
 
 volumes:
-  chassette-live:
   chassette-data:
